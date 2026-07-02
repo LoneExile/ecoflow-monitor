@@ -62,6 +62,8 @@ curl localhost:8080/metrics | grep ecoflow_
 | `ecoflow_output_power_watts{sn,name}` | total output W |
 | `ecoflow_charge_remaining_minutes{sn,name}` | est. charge time |
 | `ecoflow_discharge_remaining_minutes{sn,name}` | est. discharge time |
+| `ecoflow_energy_output_watthours_total{sn,name}` | cumulative Wh out (counter) |
+| `ecoflow_energy_input_watthours_total{sn,name}` | cumulative Wh in (counter) |
 | `ecoflow_field{sn,name,field}` | every decoded field, raw |
 | `ecoflow_last_update_timestamp_seconds{sn,name}` | last telemetry time |
 | `ecoflow_up{sn,name}` | 1 once telemetry seen |

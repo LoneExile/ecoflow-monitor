@@ -44,11 +44,17 @@ func main() {
 
 	store := state.New()
 
+	// Accumulate cumulative energy (Wh) by integrating power on the update path,
+	// so increase()/rate() over any window is exact rather than extrapolated.
+	energyAcc := metrics.NewEnergyAccumulator()
+	store.Subscribe(energyAcc.OnSample)
+
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		metrics.NewCollector(store),
+		energyAcc,
 	)
 
 	if len(cfg.Rules) > 0 {
