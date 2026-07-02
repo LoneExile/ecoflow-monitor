@@ -1,0 +1,42 @@
+# Build the container image with rootless BuildKit and push it to Harbor.
+# Runs on the in-cluster GitLab Runner (kubernetes executor). The runner is
+# configured (Terraform: values/gitlab-runner.yaml) to run the build container
+# as uid 1000 with an unset seccomp profile so rootless buildkit works under
+# baseline PodSecurity on Talos.
+#
+# Registry auth comes from CI/CD variables managed by Terraform:
+#   HARBOR_USER   robot$homelab+ecoflow-ci   (raw)
+#   HARBOR_PASS   robot secret               (raw, masked)
+#   HARBOR_IMAGE  harbor.home.0dl.me/homelab/ecoflow-monitor
+# Harbor serves a valid public TLS cert, so no registry.insecure is needed.
+
+stages:
+  - build
+
+build-image:
+  stage: build
+  image:
+    name: moby/buildkit:v0.31.1-rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    DOCKER_CONFIG: /home/user/.docker
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - mkdir -p "$DOCKER_CONFIG"
+    - |
+      REGISTRY="${HARBOR_IMAGE%%/*}"
+      AUTH=$(printf '%s' "$HARBOR_USER:$HARBOR_PASS" | base64 | tr -d '\n')
+      cat > "$DOCKER_CONFIG/config.json" <<EOF
+      {"auths":{"$REGISTRY":{"auth":"$AUTH"}}}
+      EOF
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context="$CI_PROJECT_DIR" \
+        --local dockerfile="$CI_PROJECT_DIR" \
+        --opt filename=Dockerfile \
+        --opt build-arg:VERSION="$CI_COMMIT_SHORT_SHA" \
+        --output type=image,\"name=$HARBOR_IMAGE:$CI_COMMIT_SHORT_SHA,$HARBOR_IMAGE:latest\",push=true
