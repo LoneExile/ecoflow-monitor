@@ -1,0 +1,68 @@
+# ecoflow-monitor configuration.
+#
+# SECRETS ARE NOT STORED HERE. This repo is public. Provide credentials via
+# environment variables; ${VAR} placeholders below are expanded from the
+# environment at load time.
+#
+#   EF_EMAIL         EcoFlow app account email      (or set ecoflow.email below)
+#   EF_PASSWORD      EcoFlow app account password   (required, env-only)
+#   REPUBLISH_PASS   local MQTT broker password     (if republish enabled)
+#   PVE_TOKEN etc.   any secrets referenced by rule webhooks via ${...}
+
+ecoflow:
+  api_host: api.ecoflow.com        # EU/global partition (Thailand routes here). America: use api-a via EF_API_HOST.
+  email: ${EF_EMAIL}               # password comes from EF_PASSWORD only
+  refresh_interval: 12h            # re-login + reconnect to rotate the MQTT certificate
+  devices:
+    - sn: P321ZE1APJ3P0413
+      name: delta3-classic
+
+http:
+  addr: ":8080"                    # GET /healthz  /state  /state/{sn}  /metrics
+
+log:
+  level: info                      # debug | info | warn | error
+
+# ---- Threshold rules -> webhook actions -----------------------------------
+# Edge-triggered: fires once when the condition has held for `for`, then waits
+# `cooldown` before it can fire again. Template vars: {{.SN}} {{.Name}}
+# {{.Field}} {{.Value}} {{.Threshold}} {{.Rule}}.
+rules:
+  - name: low-battery-shutdown-proxmox
+    field: cms_batt_soc            # combined battery % (the value the app shows)
+    op: "<"
+    value: 20
+    for: 60s                       # must stay below 20% for a full minute
+    cooldown: 15m
+    webhook:
+      url: https://proxmox.local:8006/api2/json/nodes/pve/status
+      method: POST
+      insecure_skip_tls: true      # Proxmox default self-signed cert
+      headers:
+        Authorization: "PVEAPIToken=${PVE_TOKEN}"
+        Content-Type: "application/x-www-form-urlencoded"
+      body: "command=shutdown"
+
+  - name: critical-battery-reboot-router
+    field: cms_batt_soc
+    op: "<"
+    value: 10
+    for: 30s
+    cooldown: 30m
+    webhook:
+      url: http://router.local/api/reboot
+      method: POST
+      headers:
+        Authorization: "Bearer ${ROUTER_TOKEN}"
+        Content-Type: "application/json"
+      body: '{"reason":"ecoflow {{.Name}} at {{.Value}}% (rule {{.Rule}})"}'
+
+# ---- Re-publish decoded telemetry to your own MQTT broker ------------------
+republish:
+  enabled: false
+  broker: tcp://localhost:1883     # or ssl://host:8883
+  topic_prefix: ecoflow            # publishes <prefix>/<sn>/state (JSON, retained)
+  client_id: ecoflow-monitor
+  username: ""                     # password via REPUBLISH_PASS
+  per_field: true                  # also publish <prefix>/<sn>/<field> = value
+  insecure_skip_tls: false

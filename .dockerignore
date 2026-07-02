@@ -1,0 +1,10 @@
+.git
+.github
+*.md
+out/
+ecoflow-monitor
+config.yaml
+config.local.yaml
+.env
+*.env
+.DS_Store

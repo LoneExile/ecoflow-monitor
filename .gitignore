@@ -1,0 +1,18 @@
+# binaries
+/ecoflow-monitor
+/out/
+*.exe
+
+# local config & secrets — never commit
+config.yaml
+config.local.yaml
+.env
+*.env
+
+# go
+/vendor/
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/
